@@ -6,6 +6,10 @@
 <meta name="claude:search" content="Application mobile en mode sombre tout-en-un pour la musculation : modèles de séances, mode entraînement avec charges précédentes, minuteur de repos, historique, records personnels, et rappels d’agenda (fichier .ics) pour iPhone et Android. Données enregistrées dans le navigateur, export et import possibles. Ressemble à un carnet d’entraînement type Strong.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e1013">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{--bg:#0e1013;--card:#181b21;--card2:#222630;--line:#2c313c;--tx:#eef0f4;--mu:#8b93a3;--ac:#ff6b2c;--ok:#2ecc71;--ko:#ff4d5e;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -60,7 +64,7 @@ const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
 const uid=()=>Math.random().toString(36).slice(2,9);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
-let v=S.d?'work':'home',conf=null,tEnd=0,tTot=0,tInt=null,ac=null;
+let v=S.d?'work':'home',conf=null,tEnd=0,tN=0,tTot=0,tInt=null,ac=null;
 const fd=ts=>new Date(ts).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
 const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.x);toast.x=setTimeout(()=>t.style.display='none',2800)};
 const go=x=>{v=x;conf=null;render();scrollTo(0,0)};
@@ -168,10 +172,10 @@ function drawT(){
   $('tm').innerHTML=`<div class="t" id="tt">0:00</div><div class="bar"><i id="tb"></i></div><div class="row">${PRE.map(p=>`<button class="${S.rest===p[0]?'on':''}" onclick="startT(${p[0]})">${p[1]}</button>`).join('')}</div>`;
   tick();
 }
-function startT(sec){S.rest=sec;save();tTot=sec;tEnd=Date.now()+sec*1000;clearInterval(tInt);tInt=setInterval(tick,250);
+function startT(sec){S.rest=sec;save();clearTimeout(tN);tN=setTimeout(()=>{if(document.hidden)notif('⏱️ Repos terminé','C’est reparti, prochaine série !','rest')},sec*1000);tTot=sec;tEnd=Date.now()+sec*1000;clearInterval(tInt);tInt=setInterval(tick,250);
   try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
   $('tm').classList.remove('fl');if(v==='work')drawT()}
-function stopT(){clearInterval(tInt);tEnd=0}
+function stopT(){clearInterval(tInt);clearTimeout(tN);tEnd=0}
 function tick(){
   const tt=$('tt');if(!tt)return;
   if(!tEnd){tt.textContent='Repos : choisis une durée';tt.style.fontSize='16px';$('tb').style.width='0';return}
@@ -179,7 +183,7 @@ function tick(){
   const r=Math.max(0,Math.ceil((tEnd-Date.now())/1000));
   tt.textContent=Math.floor(r/60)+':'+String(r%60).padStart(2,'0');
   $('tb').style.width=(100-r/tTot*100)+'%';
-  if(r<=0){stopT();tt.textContent='Go ! 💪';$('tb').style.width='100%';const tm=$('tm');tm.classList.remove('fl');void tm.offsetWidth;tm.classList.add('fl');beep();try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch(e){}}
+  if(r<=0){if(document.hidden)notif('⏱️ Repos terminé','C’est reparti, prochaine série !','rest');stopT();tt.textContent='Go ! 💪';$('tb').style.width='100%';const tm=$('tm');tm.classList.remove('fl');void tm.offsetWidth;tm.classList.add('fl');beep();try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch(e){}}
 }
 function beep(){try{if(!ac)return;[0,.3,.6].forEach(d=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.3,ac.currentTime+d);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d+.2);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.22)})}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
@@ -192,7 +196,11 @@ function rem(){
   r.ss.forEach((s,i)=>h+=`<div class="card"><input placeholder="Nom (ex : Push)" value="${esc(s.n)}" oninput="S.r.ss[${i}].n=this.value;save()">
   <div class="days">${ORD.map(d=>`<button class="${s.d.includes(d)?'on':''}" onclick="tg(${i},${d})">${LB[d]}</button>`).join('')}</div>
   <div class="row"><input type="time" value="${s.t}" oninput="S.r.ss[${i}].t=this.value||'18:00';save()"><button class="dg" onclick="rmS(${i})">Retirer</button></div></div>`);
-  h+=`<button class="full" onclick="addS()">＋ Ajouter un rappel de séance</button><h2>Alerte</h2>
+  h+=`<button class="full" onclick="addS()">＋ Ajouter un rappel de séance</button>
+  <h2>Notifications de l’app</h2><div class="card"><p class="mu" style="margin-top:0">Reçois « Repos terminé » même quand ton écran est verrouillé ou que tu es dans une autre appli. Et l’app te rappelle ta séance du jour à l’ouverture.</p>
+  <button class="${nOn()?'ok':'pri'} full" onclick="askN()">${nOn()?'✓ Notifications activées':'🔔 Activer les notifications'}</button>
+  <button class="full sm" style="margin-top:8px" onclick="testN()">Envoyer une notification test</button></div>
+  <h2>Alerte du calendrier</h2>
   <select onchange="S.r.al=+this.value;save()">${[[0,'Au moment de la séance'],[15,'15 minutes avant'],[30,'30 minutes avant'],[60,'1 heure avant']].map(a=>`<option value="${a[0]}"${r.al===a[0]?' selected':''}>${a[1]}</option>`).join('')}</select>
   <h2>Sauvegarde de mes données</h2><div class="card"><label class="row" style="gap:12px"><input type="checkbox" style="width:26px;min-height:26px;flex:none"${r.bk.on?' checked':''} onchange="S.r.bk.on=this.checked;save()"><span style="flex:1">Me rappeler d’exporter mes données chaque mois</span></label>
   <div class="row" style="margin-top:10px"><div><span class="mu">Jour du mois</span><input type="number" min="1" max="28" inputmode="numeric" value="${r.bk.d}" oninput="S.r.bk.d=Math.min(28,Math.max(1,+this.value||1));save()"></div><div><span class="mu">Heure</span><input type="time" value="${r.bk.t}" oninput="S.r.bk.t=this.value||'10:00';save()"></div></div></div>
@@ -232,7 +240,38 @@ async function dl(){
   catch(e){if(e&&e.code==='declined')return;toast('Enregistrement impossible ici : copie le texte ci-dessous')}
 }
 function cp(){const t=$('ta2');if(!t.value)t.value=build();t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('Copié ✅'),()=>toast('Sélectionne et copie le texte'))}catch(e){toast('Sélectionne et copie le texte')}}
-render();
+
+/* ---------- Notifications ---------- */
+let swr=null;
+try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(r=>{swr=r}).catch(()=>{})}catch(e){}
+const nOn=()=>'Notification' in window&&Notification.permission==='granted';
+async function notif(title,body,tag){
+  if(!nOn())return false;
+  const o={body,tag,vibrate:[300,150,300]};
+  try{
+    const r=swr||(('serviceWorker' in navigator)?await Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(j,1500))]):null);
+    if(r){await r.showNotification(title,o);return true}
+  }catch(e){}
+  try{new Notification(title,o);return true}catch(e){return false}
+}
+async function askN(){
+  if(!('Notification' in window))return toast('Notifications non prises en charge ici');
+  let p=Notification.permission;
+  if(p==='default')p=await Notification.requestPermission();
+  if(p==='granted'){render();notif('✅ Notifications activées','Tu seras prévenu à la fin de ton repos.','on')}
+  else toast('Refusé : autorise les notifications dans les réglages du téléphone')
+}
+async function testN(){
+  if(!nOn())return toast('Active d’abord les notifications');
+  toast('Notification test envoyée');await notif('🏋️ Test','Les notifications fonctionnent !','test')
+}
+function chk(){
+  const n=new Date();if(S.d)return;
+  if(S.h.some(h=>new Date(h.date).toDateString()===n.toDateString()))return;
+  const s=S.r.ss.find(s=>s.d.includes(n.getDay()));
+  if(s)toast('📅 Aujourd’hui : '+(s.n.trim()||'séance')+' à '+s.t);
+}
+render();chk();
 </script>
 </body>
 </html>
